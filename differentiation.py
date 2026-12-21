@@ -21,6 +21,42 @@ def calculate_gradient_3d(f_sym, x_sym, y_sym, z_sym):
     return fx_sym, fy_sym, fz_sym
 
 
+def calculate_hessian_3d(f_sym, x_sym, y_sym, z_sym):
+    fx_sym, fy_sym, fz_sym = calculate_gradient_3d(f_sym, x_sym, y_sym, z_sym)
+    fxx_sym, fxy_sym, fxz_sym = sp.diff(fx_sym, x_sym), sp.diff(fx_sym, y_sym), sp.diff(fx_sym, z_sym)
+    fyx_sym, fyy_sym, fyz_sym = sp.diff(fy_sym, x_sym), sp.diff(fy_sym, y_sym), sp.diff(fy_sym, z_sym)
+    fzx_sym, fzy_sym, fzz_sym = sp.diff(fz_sym, x_sym), sp.diff(fz_sym, y_sym), sp.diff(fz_sym, z_sym)
+    hessian = sp.Matrix([
+        [fxx_sym, fxy_sym, fxz_sym],
+        [fyx_sym, fyy_sym, fyz_sym],
+        [fzx_sym, fzy_sym, fzz_sym],
+    ])
+
+    return hessian
+
+
+def find_critical_points_3d(f_sym, x_sym, y_sym, z_sym):
+    gradient = calculate_gradient_3d(f_sym, x_sym, y_sym, z_sym)
+    solutions = sp.solve(gradient, (x_sym, y_sym, z_sym), dict=True)
+
+    return solutions
+
+
+def classify_point_3d(hessian_at_point, tolerance=1e-9):
+    hessian = np.array(hessian_at_point, dtype=float)
+    eigenvalues = np.linalg.eigvalsh(hessian)
+    positive = eigenvalues > tolerance
+    negative = eigenvalues < -tolerance
+
+    if np.all(positive):
+        return "Local Minimum"
+    if np.all(negative):
+        return "Local Maximum"
+    if np.any(positive) and np.any(negative):
+        return "Saddle Point"
+    return "Second Derivative Test inconclusive"
+
+
 def classify_point(D_auto, fxx_auto):
     if D_auto < 0:
         classification = "Saddle Point"
