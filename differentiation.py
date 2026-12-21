@@ -13,6 +13,14 @@ def calculate_derivatives(x_sym, y_sym, f_sym):
     return fx_sym, fy_sym, fxx_sym, fyy_sym, fxy_sym, D_sym
 
 
+def calculate_gradient_3d(f_sym, x_sym, y_sym, z_sym):
+    fx_sym = sp.diff(f_sym, x_sym)
+    fy_sym = sp.diff(f_sym, y_sym)
+    fz_sym = sp.diff(f_sym, z_sym)
+
+    return fx_sym, fy_sym, fz_sym
+
+
 def classify_point(D_auto, fxx_auto):
     if D_auto < 0:
         classification = "Saddle Point"
