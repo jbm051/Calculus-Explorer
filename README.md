@@ -10,6 +10,7 @@ A modular Python toolkit for symbolic computation, multivariable calculus, numer
 - **Integration:** Symbolic double integrals and average function values over rectangular domains.
 - **Numerical Optimization:** Gradient descent and ascent with configurable learning rates, convergence tolerances, and iteration limits.
 - **Constrained Optimization:** Lagrange multipliers and candidate extrema analysis.
+- **Vector Calculus:** Line integrals, surface integrals, flux, divergence, curl, Green's theorem, and Stokes theorem.
 - **Visualization:** 3D surfaces, contour plots, tangent planes, constraint curves, optimization trajectories, and convergence graphs.
 
 ## Technologies
@@ -20,22 +21,6 @@ A modular Python toolkit for symbolic computation, multivariable calculus, numer
 - Matplotlib
 - Streamlit (in development)
 
-## Getting Started
-
-Install the required dependencies:
-
-```bash
-pip install numpy sympy matplotlib
-```
-
-Run the calculus engine:
-
-```bash
-python calculus_engine.py
-```
-
-Enter a function of two variables, such as `x**2 + y**2`, and follow the interactive terminal prompts.
-
 ## Development Status
 
 Actively under development. Current development focuses on a Streamlit web interface and extending mathematical optimization into financial applications, including revenue, cost, and profit analysis.
@@ -45,5 +30,3 @@ Actively under development. Current development focuses on a Streamlit web inter
 **Jack Myers**
 
 Applied and Computational Mathematics | Brigham Young University
-
-Interests: quantitative research, computational mathematics, and theoretical physics.
