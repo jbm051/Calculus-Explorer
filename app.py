@@ -253,6 +253,13 @@ def show_vector_calculus(bounds):
 
 st.title("Calculus Explorer")
 
+mode = st.sidebar.radio("Engine mode", ("2D", "3D"))
+if mode == "3D":
+    from dashboard_3d import show_dashboard_3d
+
+    show_dashboard_3d()
+    st.stop()
+
 expression = st.text_input("Enter f(x, y)")
 
 st.sidebar.header("Plot settings")

@@ -46,8 +46,8 @@ def calculate_optimization_metrics(optimization_path, f, maximization):
     iterations_taken = len(optimization_path) - 1
     initial_position = optimization_path[0]
     final_position = optimization_path[-1]
-    initial_value = f(initial_position[0], initial_position[1])
-    final_value = f(final_position[0], final_position[1])
+    initial_value = f(*initial_position)
+    final_value = f(*final_position)
     if maximization:
         improvement = final_value - initial_value
     else:
@@ -70,8 +70,7 @@ def display_optimization_metrics(iterations_taken, initial_position, final_posit
 def calculate_optimization_values(optimization_path, f):
     function_values = []
     for position in optimization_path:
-        x, y = position
-        function_value = f(x, y)
+        function_value = f(*position)
         function_values.append(function_value)
     return function_values
 
@@ -117,3 +116,67 @@ def solve_constrained_optimization(f_sym, x_sym, y_sym, g_sym):
     minimum, maximum = find_candidate_extrema(evaluated_solutions)
     return minimum, maximum
 
+
+def gradient_optimization_3d(
+    fx_numeric, fy_numeric, fz_numeric, start_position, learning_rate,
+    iterations, tolerance, maximization
+):
+    position = np.array(start_position, dtype=float)
+    if position.shape != (3,) or not np.all(np.isfinite(position)):
+        raise ValueError("The starting point must have three finite coordinates.")
+    path = [position.copy()]
+    status = "Maximum iterations reached"
+
+    for step in range(iterations + 1):
+        gradient = np.array([
+            fx_numeric(*position), fy_numeric(*position), fz_numeric(*position),
+        ], dtype=float)
+        gradient_magnitude = get_vector_magnitude(gradient)
+        if not np.isfinite(gradient_magnitude):
+            status = "Numerical instability detected"
+            break
+        if gradient_magnitude < tolerance:
+            status = "Converged"
+            break
+        if step == iterations:
+            break
+        new_position = gradient_optimization_step(
+            position, gradient, learning_rate, maximization
+        )
+        if not np.all(np.isfinite(new_position)):
+            status = "Numerical instability detected"
+            break
+        position = new_position
+        path.append(position.copy())
+
+    return path, status
+
+
+def solve_constrained_optimization_3d(f_sym, x_sym, y_sym, z_sym, g_sym):
+    multiplier = sp.Dummy("lambda", real=True)
+    symbols = (x_sym, y_sym, z_sym)
+    lagrangian = f_sym - multiplier * g_sym
+    equations = [sp.diff(lagrangian, symbol) for symbol in (*symbols, multiplier)]
+    solutions = sp.solve(equations, (*symbols, multiplier), dict=True)
+    candidates = []
+
+    for solution in solutions:
+        if not all(symbol in solution for symbol in symbols):
+            continue
+        point = tuple(solution[symbol] for symbol in symbols)
+        if not all(value.is_real is True and value.is_finite is True for value in point):
+            continue
+        f_value = sp.sympify(f_sym).subs(dict(zip(symbols, point)))
+        if f_value.is_real is True and f_value.is_finite is True:
+            candidates.append((*point, f_value))
+
+    if not candidates:
+        return None, None
+    minimum = min(candidates, key=lambda candidate: candidate[3])
+    maximum = max(candidates, key=lambda candidate: candidate[3])
+    return minimum, maximum
+
+
+def extract_coordinates_3d(optimization_path):
+    path = np.array(optimization_path)
+    return path[:, 0], path[:, 1], path[:, 2]

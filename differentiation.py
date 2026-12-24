@@ -214,3 +214,59 @@ def get_vector_magnitude(vector):
 def create_numerical_function(x_sym, y_sym, f_sym):
     f_numeric = sp.lambdify((x_sym, y_sym), f_sym, "numpy")
     return f_numeric
+
+
+def analyze_critical_points_3d(f_sym, x_sym, y_sym, z_sym):
+    symbols = (x_sym, y_sym, z_sym)
+    solutions = find_critical_points_3d(f_sym, *symbols)
+    hessian = calculate_hessian_3d(f_sym, *symbols)
+    classified_points = []
+    for solution in solutions:
+        if not all(symbol in solution for symbol in symbols):
+            continue
+        point = tuple(solution[symbol] for symbol in symbols)
+        if not all(value.is_real is True and value.is_finite is True for value in point):
+            continue
+        classification = classify_point_3d(hessian.subs(solution))
+        classified_points.append((point, classification))
+    return classified_points
+
+
+def create_numerical_function_3d(x_sym, y_sym, z_sym, f_sym):
+    return sp.lambdify((x_sym, y_sym, z_sym), f_sym, "numpy")
+
+
+def evaluate_scalar_grid_3d(f, x_bounds, y_bounds, z_bounds, resolution):
+    x_values = np.linspace(*x_bounds, resolution)
+    y_values = np.linspace(*y_bounds, resolution)
+    z_values = np.linspace(*z_bounds, resolution)
+    X, Y, Z = np.meshgrid(x_values, y_values, z_values, indexing="ij")
+    values = np.broadcast_to(f(X, Y, Z), X.shape)
+    return X, Y, Z, values
+
+
+def evaluate_function_3d(f_sym, x_sym, y_sym, z_sym, x, y, z):
+    point = {x_sym: x, y_sym: y, z_sym: z}
+    gradient = calculate_gradient_3d(f_sym, x_sym, y_sym, z_sym)
+    f_value = sp.sympify(f_sym).subs(point)
+    gradient_at_point = tuple(component.subs(point) for component in gradient)
+    return f_value, gradient_at_point
+
+
+def calculate_directional_derivative_3d(gradient_at_point, direction):
+    gradient = np.array(gradient_at_point, dtype=float)
+    direction = np.array(direction, dtype=float)
+    if gradient.shape != (3,) or direction.shape != (3,):
+        raise ValueError("The gradient and direction must each have three components.")
+    unit_direction = get_unit_vector(direction, get_vector_magnitude(direction))
+    return calculate_directional_derivative(gradient, unit_direction)
+
+
+def linear_approximation_3d(f_value, gradient_at_point, displacement):
+    return f_value + np.dot(gradient_at_point, displacement)
+
+
+def second_order_taylor_3d(f_value, gradient_at_point, hessian_at_point, displacement):
+    displacement = np.array(displacement, dtype=float)
+    quadratic_term_value = quadratic_term(displacement, hessian_at_point)
+    return second_order_taylor(f_value, gradient_at_point, displacement, quadratic_term_value)
