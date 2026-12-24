@@ -94,5 +94,27 @@ def main():
 
     current_revenue = current_point
 
+def european_call_price(spot, strike, time_to_expiry, rate, volatility):
+    numerator_d1 = sp.log(spot / strike) + (rate + (volatility * volatility) / 2) * time_to_expiry
+    denomonator_d1 = volatility * sp.sqrt(time_to_expiry)
+    d1 = numerator_d1 / denomonator_d1
+    d2 = d1 - (volatility * sp.sqrt(time_to_expiry))
+    cdf_d1 = (1 + sp.erf(d1 / sp.sqrt(2))) / 2
+    cdf_d2 = (1 + sp.erf(d2 / sp.sqrt(2))) / 2
+    
+    return spot * cdf_d1 - strike * sp.exp(-rate * time_to_expiry) * cdf_d2
+
+
+def calculate_call_greeks(spot, strike, time_to_expiry, rate, volatility):
+    spot_sym = sp.Symbol("S", positive=True)
+    call_price_sym = european_call_price(spot_sym, strike, time_to_expiry, rate, volatility)
+    delta = sp.diff(call_price_sym, spot_sym)
+    gamma = sp.diff(delta, spot_sym)
+    delta = delta.subs(spot_sym, spot)
+    gamma = gamma.subs(spot_sym, spot)
+
+    return delta, gamma
+
+    
 if __name__ == "__main__":
     main()
