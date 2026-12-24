@@ -253,7 +253,12 @@ def show_vector_calculus(bounds):
 
 st.title("Calculus Explorer")
 
-mode = st.sidebar.radio("Engine mode", ("2D", "3D"))
+mode = st.sidebar.radio("Engine mode", ("2D", "3D", "Option Explorer"))
+if mode == "Option Explorer":
+    from option_explorer import show_option_explorer
+
+    show_option_explorer()
+    st.stop()
 if mode == "3D":
     from dashboard_3d import show_dashboard_3d
 

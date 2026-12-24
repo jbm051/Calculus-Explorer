@@ -115,6 +115,100 @@ def calculate_call_greeks(spot, strike, time_to_expiry, rate, volatility):
 
     return delta, gamma
 
+def calculate_call_vega(spot, strike, time_to_expiry, rate, volatility):
+    volatility_sym = sp.Symbol("V", positive=True)
+    call_vega_sym = european_call_price(spot, strike, time_to_expiry, rate, volatility_sym)
+    vega = sp.diff(call_vega_sym, volatility_sym)
+    vega = vega.subs(volatility_sym, volatility)
+
+    return vega
+
+
+def calculate_call_theta(spot, strike, time_to_expiry, rate, volatility):
+    time_sym = sp.Symbol("T", positive=True)
+    call_theta_sym = european_call_price(spot, strike, time_sym, rate, volatility)
+    theta = -sp.diff(call_theta_sym, time_sym)
+    theta = theta.subs(time_sym, time_to_expiry)
+
+    return theta
+
+
+def calculate_call_rho(spot, strike, time_to_expiry, rate, volatility):
+    rate_sym = sp.Symbol("R", real=True)
+    call_rho_sym = european_call_price(spot, strike, time_to_expiry, rate_sym, volatility)
+    rho = sp.diff(call_rho_sym, rate_sym)
+    rho = rho.subs(rate_sym, rate)
+
+    return rho
+
+
+def calculate_all_call_greeks(spot, strike, time_to_expiry, rate, volatility):
+    delta, gamma = calculate_call_greeks(spot, strike, time_to_expiry, rate, volatility)
+    vega = calculate_call_vega(spot, strike, time_to_expiry, rate, volatility)
+    theta = calculate_call_theta(spot, strike, time_to_expiry, rate, volatility)
+    rho = calculate_call_rho(spot, strike, time_to_expiry, rate, volatility)
+    greeks = {
+        "delta": delta,
+        "gamma": gamma,
+        "vega": vega,
+        "theta": theta,
+        "rho": rho,
+    }
+
+    return greeks
+
+def compare_call_price_change(
+    spot, new_spot, strike, time_to_expiry, rate, volatility
+):
+    old_price = european_call_price(spot, strike, time_to_expiry, rate, volatility)
+    new_price = european_call_price(new_spot, strike, time_to_expiry, rate, volatility)
+    full_change = new_price - old_price
+    delta, gamma = calculate_call_greeks(spot, strike, time_to_expiry, rate, volatility)
+    spot_change = new_spot - spot
+    linear_change = delta * spot_change
+    quadratic_change = linear_change + 0.5 * gamma * spot_change**2
+
+    return full_change, linear_change, quadratic_change
+
+
+def call_price_residual(spot, strike, time_to_expiry, rate, volatility, target_price):
+    model_price = european_call_price(spot, strike, time_to_expiry, rate, volatility)
     
+    return model_price - target_price
+
+
+def implied_volatility_bracket(
+    spot, strike, time_to_expiry, rate, target_price, lower_vol, upper_vol
+):
+    if lower_vol <= 0 or upper_vol <= lower_vol:
+        raise ValueError("Volatility bounds must be positive and increasing.")
+    else:
+        lower_residual = call_price_residual(spot, strike, time_to_expiry, rate, lower_vol, target_price)
+        upper_residual = call_price_residual(spot, strike, time_to_expiry, rate, upper_vol, target_price)
+
+    return lower_residual <= 0 and upper_residual >= 0
+
+
+def solve_call_implied_volatility(
+    spot, strike, time_to_expiry, rate, target_price,
+    lower_vol, upper_vol, price_tolerance=1e-8, max_iterations=100,
+):
+    implied_volatility = implied_volatility_bracket(spot, strike, time_to_expiry, rate, target_price, lower_vol, upper_vol)
+    if not implied_volatility:
+        raise ValueError("The volatility range does not bracket the target price.")
+    
+    for i in range(max_iterations):
+        mid_vol = (lower_vol + upper_vol) / 2 
+        residual = call_price_residual(spot, strike, time_to_expiry, rate, mid_vol, target_price)
+
+        if abs(residual) <= price_tolerance:
+            return mid_vol
+        elif residual < 0:
+            lower_vol = mid_vol
+        else:
+            upper_vol = mid_vol
+    raise RuntimeError("Implied volatility did not converge within the iteration limit.")
+
+
 if __name__ == "__main__":
     main()
