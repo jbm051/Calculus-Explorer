@@ -9,6 +9,14 @@ from calculus_engine import (
 )
 
 
+from optimization import (
+    solve_constrained_optimization_3d
+)
+
+
+import numpy as np
+
+
 def get_revenue():
     expression = input("Enter a revenue formula: ")
     return expression
@@ -208,6 +216,88 @@ def solve_call_implied_volatility(
         else:
             upper_vol = mid_vol
     raise RuntimeError("Implied volatility did not converge within the iteration limit.")
+
+
+def build_portfolio_variance(weights, coveriance_matrix):
+    weights_sym = sp.Matrix(weights)
+    coveriance_matrix_sym = sp.Matrix(coveriance_matrix)
+    portfolio_variance = weights_sym.T * coveriance_matrix_sym * weights_sym
+
+    return portfolio_variance[0, 0]
+
+
+def find_minimum_variance_weights(covariance_matrix):
+    w1 = sp.Symbol("W1", real=True)
+    w2 = sp.Symbol("W2", real=True)
+    w3 = sp.Symbol("W3", real=True)
+    variance = build_portfolio_variance((w1, w2, w3), covariance_matrix)
+    constraint = w1 + w2 + w3 - 1
+    minimum, _ = solve_constrained_optimization_3d(variance, w1, w2, w3, constraint)
+
+    return minimum
+
+
+def find_minimum_variance_on_edge(covariance_matrix, excluded_index):
+    if excluded_index not in (0, 1, 2):
+        raise ValueError("excluded_index must be 0, 1, or 2.")
+
+    w = sp.Symbol("w", real=True)
+    weights = [w, 1 - w]
+    weights.insert(excluded_index, 0)
+
+    variance = build_portfolio_variance(weights, covariance_matrix)
+    stationary_values = sp.solve(sp.diff(variance, w), w)
+
+    candidates = [sp.Integer(0), sp.Integer(1)]
+    for value in stationary_values:
+        if value.is_real is True and 0 <= value <= 1:
+            candidates.append(value)
+
+    best_w = min(candidates, key=lambda value: variance.subs(w, value))
+    best_weights = tuple(sp.sympify(weight).subs(w, best_w) for weight in weights)
+    best_variance = variance.subs(w, best_w)
+
+    return (*best_weights, best_variance)
+
+
+def find_long_only_minimum_variance_weights(covariance_matrix):
+    minimum = find_minimum_variance_weights(covariance_matrix)
+
+    if minimum is not None and all(weight >= 0 for weight in minimum[:3]):
+        return minimum
+
+    edge_candidates = []
+    for excluded_index in range(3):
+        candidate = find_minimum_variance_on_edge(
+            covariance_matrix, excluded_index
+        )
+        edge_candidates.append(candidate)
+
+    return min(edge_candidates, key=lambda candidate: candidate[3])
+
+
+def calculate_daily_returns(price_history):
+    prices = np.array(price_history, dtype=float)
+
+    previous_prices = prices[:-1]
+    next_prices = prices[1:]
+    daily_returns = (next_prices - previous_prices) / previous_prices
+
+    return daily_returns
+
+
+def calculate_return_covariance(daily_returns):
+    returns = np.array(daily_returns, dtype=float)
+    
+    if returns.ndim != 2:
+        raise ValueError("Returns must be a table with one row per day.")
+
+    rows, columns = returns.shape
+    if rows < 2 or columns != 3:
+        raise ValueError("Returns must have at least two rows and exactly three columns.")
+
+
+    return np.cov(returns, rowvar=False)
 
 
 if __name__ == "__main__":
