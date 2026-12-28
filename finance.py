@@ -218,10 +218,19 @@ def solve_call_implied_volatility(
     raise RuntimeError("Implied volatility did not converge within the iteration limit.")
 
 
-def build_portfolio_variance(weights, coveriance_matrix):
+def build_portfolio_variance(weights, covariance_matrix):
     weights_sym = sp.Matrix(weights)
-    coveriance_matrix_sym = sp.Matrix(coveriance_matrix)
-    portfolio_variance = weights_sym.T * coveriance_matrix_sym * weights_sym
+    covariance_matrix_sym = sp.Matrix(covariance_matrix)
+
+    asset_count = weights_sym.rows
+
+    if asset_count == 0 or weights_sym.cols != 1:
+        raise ValueError("Weights must be a nonempty column vector.")
+
+    if covariance_matrix_sym.shape != (asset_count, asset_count):
+        raise ValueError("The covariance matrix must have one row and column per weight.")
+    
+    portfolio_variance = weights_sym.T * covariance_matrix_sym * weights_sym
 
     return portfolio_variance[0, 0]
 
@@ -235,6 +244,23 @@ def find_minimum_variance_weights(covariance_matrix):
     minimum, _ = solve_constrained_optimization_3d(variance, w1, w2, w3, constraint)
 
     return minimum
+
+
+def find_minimum_variance_weights_analytical(covariance_matrix):
+    covariance = np.array(covariance_matrix, dtype=float)
+    asset_count = covariance.shape[0]
+    ones = np.ones(asset_count)
+
+    try:
+        relative_weights = np.linalg.solve(covariance, ones)
+    except np.linalg.LinAlgError as error:
+        raise ValueError(
+            "The covariance matrix is singular, so this solver cannot determine unique weights."
+        ) from error
+    
+    weights = relative_weights / relative_weights.sum()
+
+    return weights
 
 
 def find_minimum_variance_on_edge(covariance_matrix, excluded_index):
@@ -279,6 +305,9 @@ def find_long_only_minimum_variance_weights(covariance_matrix):
 def calculate_daily_returns(price_history):
     prices = np.array(price_history, dtype=float)
 
+    if np.any(prices <= 0) or not np.all(np.isfinite(prices)):
+        raise ValueError("All prices must be finite and strictly positive.")
+    
     previous_prices = prices[:-1]
     next_prices = prices[1:]
     daily_returns = (next_prices - previous_prices) / previous_prices
@@ -288,16 +317,19 @@ def calculate_daily_returns(price_history):
 
 def calculate_return_covariance(daily_returns):
     returns = np.array(daily_returns, dtype=float)
-    
+
     if returns.ndim != 2:
         raise ValueError("Returns must be a table with one row per day.")
 
     rows, columns = returns.shape
-    if rows < 2 or columns != 3:
-        raise ValueError("Returns must have at least two rows and exactly three columns.")
+    if rows < 2 or columns < 1:
+        raise ValueError("Returns must have at least two rows and one asset column.")
+
+    covariance = np.cov(returns, rowvar=False)
+    
+    return np.atleast_2d(covariance)
 
 
-    return np.cov(returns, rowvar=False)
 
 
 if __name__ == "__main__":
