@@ -16,6 +16,8 @@ from optimization import (
 
 import numpy as np
 
+from scipy.optimize import minimize
+
 
 def get_revenue():
     expression = input("Enter a revenue formula: ")
@@ -258,6 +260,10 @@ def find_minimum_variance_weights_analytical(covariance_matrix):
             "The covariance matrix is singular, so this solver cannot determine unique weights."
         ) from error
     
+    condition_number = np.linalg.cond(covariance)
+    if condition_number > 1e12:
+        raise ValueError("The covariance matrix is poorly conditioned.")
+    
     weights = relative_weights / relative_weights.sum()
 
     return weights
@@ -328,6 +334,209 @@ def calculate_return_covariance(daily_returns):
     covariance = np.cov(returns, rowvar=False)
     
     return np.atleast_2d(covariance)
+
+
+def calculate_expected_asset_returns(daily_returns):
+    returns = np.array(daily_returns, dtype=float)
+
+    if returns.ndim != 2:
+            raise ValueError("Returns must be a table with one row per day.")
+    
+    rows, columns = returns.shape
+    if rows < 2 or columns < 1:
+        raise ValueError("Returns must have at least two rows and one asset column.")
+
+    mean = np.mean(returns, axis=0)
+
+    return mean
+    
+
+def calculate_portfolio_volatility(weights, covariance_matrix):
+    variance = build_portfolio_variance(weights, covariance_matrix)
+
+    volatility = np.sqrt(float(variance))
+
+    return volatility
+
+
+def annualize_volatility(daily_volatility, trading_days=252):
+    annual_volatility = daily_volatility * np.sqrt(trading_days)
+
+    return annual_volatility
+
+
+def annualize_expected_return(daily_return, trading_days=252):
+    annual_expected_returns = daily_return * trading_days
+
+    return annual_expected_returns
+
+
+def annualize_covariance(daily_covariance, trading_days=252):
+    daily_covariance = np.array(daily_covariance, dtype=float)
+    annual_covariance = daily_covariance * trading_days
+
+    return annual_covariance
+
+
+def calculate_sharpe_ratio(annual_return, annual_volatility, risk_free_rate):
+    if annual_volatility <= 0:
+        raise ValueError("annual volatility must be positive")
+
+    sharpe_ratio = (annual_return - risk_free_rate) / annual_volatility
+
+    return sharpe_ratio
+
+
+def calculate_negative_portfolio_sharpe(
+    weights, annual_expected_returns, annual_covariance, risk_free_rate
+):
+    portfolio_return = calculate_expected_portfolio_return(weights, annual_expected_returns)
+    portfolio_volatility = calculate_portfolio_volatility(weights, annual_covariance)
+
+    negative_sharpe = - (portfolio_return - risk_free_rate) / portfolio_volatility
+
+    return negative_sharpe
+
+
+def find_maximum_sharpe_weights(annual_expected_returns, annual_covariance, risk_free_rate
+):
+    expected_returns = np.array(annual_expected_returns, dtype=float)
+    covariance = np.array(annual_covariance, dtype=float)
+
+    if expected_returns.ndim != 1 or expected_returns.size == 0:
+        raise ValueError("Expected returns must be a nonempty one-dimensional array.")
+
+    asset_count = expected_returns.size
+    if covariance.shape != (asset_count, asset_count):
+        raise ValueError("The covariance matrix must match the number of assets.")
+
+    initial_weights = np.ones(asset_count) / asset_count
+
+    def objective(weights):
+        return calculate_negative_portfolio_sharpe(
+            weights, expected_returns, covariance, risk_free_rate
+        )
+
+    def budget_constraint(weights):
+        return weights.sum() - 1
+
+    result = minimize(
+        objective,
+        initial_weights,
+        method="SLSQP",
+        bounds=[(0.0, 1.0)] * asset_count,
+        constraints=[{"type": "eq", "fun": budget_constraint}],
+        options={"ftol": 1e-12},
+    )
+
+    if not result.success:
+        raise RuntimeError(f"Maximum-Sharpe optimization failed: {result.message}")
+
+    return result.x, -result.fun
+
+def calculate_expected_portfolio_return(weights, expected_returns):
+    weights = np.array(weights, dtype=float)
+    expected_returns = np.array(expected_returns, dtype=float)
+    
+    if weights.ndim != 1 or expected_returns.ndim != 1:
+        raise ValueError("Weights and expected returns must be one-dimensional.")
+    if weights.size != expected_returns.size:
+        raise ValueError("There must be equal number of weights and returns")
+    
+    portfolio_return = expected_returns @ weights
+
+    return portfolio_return
+
+
+def find_long_only_minimum_variance_weights_numerical(
+    covariance_matrix, max_weight=1.0, min_weight=0.0,
+    expected_returns=None, target_return=None,
+):
+    covariance = np.array(covariance_matrix, dtype=float)
+
+    if covariance.ndim != 2 or covariance.shape[0] != covariance.shape[1]:
+        raise ValueError("The covariance matrix must be square.")
+    if covariance.shape[0] == 0 or not np.all(np.isfinite(covariance)):
+        raise ValueError("The covariance matrix must be nonempty and finite.")
+
+    asset_count = covariance.shape[0]
+
+    if not 0 < max_weight <= 1:
+        raise ValueError("max_weight must be greater than 0 and at most 1.")
+
+    if not 0 <= min_weight <= max_weight:
+        raise ValueError("min_weight must be nonnegative and at most max_weight.")
+
+    if asset_count * max_weight < 1:
+        raise ValueError("The allocation cap is too low for the weights to sum to 1.")
+
+    if asset_count * min_weight > 1:
+        raise ValueError("The minimum allocation is too high for the weights to sum to 1.")
+
+    initial_weights = np.ones(asset_count) / asset_count
+
+    def portfolio_variance(weights):
+        return float(weights @ covariance @ weights)
+
+    def budget_constraint(weights):
+        return weights.sum() - 1
+
+    constraints = [{"type": "eq", "fun": budget_constraint}]
+    if target_return is not None:
+        target_return = float(target_return)
+        if not np.isfinite(target_return):
+            raise ValueError("The target return must be finite.")
+        if expected_returns is None:
+            raise ValueError("Expected returns are required when setting a target.")
+
+        returns = np.array(expected_returns, dtype=float)
+        if returns.shape != (asset_count,) or not np.all(np.isfinite(returns)):
+            raise ValueError("Provide one finite expected return per asset.")
+
+        fixed_return = np.all(returns == returns[0]) or (
+            min_weight == 1 / asset_count or max_weight == 1 / asset_count
+        )
+        if fixed_return:
+            if not np.isclose(
+                calculate_expected_portfolio_return(initial_weights, returns),
+                target_return, atol=1e-12, rtol=0,
+            ):
+                raise ValueError("The target return is infeasible for these inputs.")
+        else:
+            def target_constraint(weights):
+                return calculate_expected_portfolio_return(weights, returns) - target_return
+
+            constraints.append({"type": "eq", "fun": target_constraint})
+
+    result = minimize(
+        portfolio_variance,
+        initial_weights,
+        method="SLSQP",
+        bounds=[(min_weight, max_weight)] * asset_count,
+        constraints=constraints,
+        options={"ftol": 1e-12},
+    )
+
+    if not result.success:
+        raise RuntimeError(f"Portfolio optimization failed: {result.message}")
+
+    return result.x, result.fun
+
+
+def calculate_frontier_points(expected_returns, covariance_matrix, target_returns):
+    points = []
+    for target in target_returns:
+        _, variance = find_long_only_minimum_variance_weights_numerical(
+            covariance_matrix,
+            expected_returns=expected_returns,
+            target_return=target
+        )
+
+        volatility = np.sqrt(variance)
+
+        points.append((target, volatility))
+
+    return points
 
 
 
