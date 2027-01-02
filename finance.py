@@ -434,6 +434,15 @@ def find_maximum_sharpe_weights(annual_expected_returns, annual_covariance, risk
 
     return result.x, -result.fun
 
+
+def calculate_max_sharpe_point(expected_returns, covariance_matrix, risk_free_rate):
+    weights, sharpe_ratio = find_maximum_sharpe_weights(expected_returns, covariance_matrix, risk_free_rate)
+    portfolio_return = calculate_expected_portfolio_return(weights, expected_returns)
+    volatility = calculate_portfolio_volatility(weights, covariance_matrix)
+    
+    return portfolio_return, volatility
+
+
 def calculate_expected_portfolio_return(weights, expected_returns):
     weights = np.array(weights, dtype=float)
     expected_returns = np.array(expected_returns, dtype=float)
@@ -539,6 +548,29 @@ def calculate_frontier_points(expected_returns, covariance_matrix, target_return
     return points
 
 
+def generate_frontier_targets(expected_returns, covariance_matrix, num_points=20):
+    weights, _ = find_long_only_minimum_variance_weights_numerical(covariance_matrix)
+
+    start_return = calculate_expected_portfolio_return(weights, expected_returns)
+
+    end_return = max(expected_returns)
+    
+    
+    
+    return np.linspace(start_return, end_return, num_points)
+
+
+def calculate_portfolio_inputs(price_history, trading_days=252):
+    daily_returns = calculate_daily_returns(price_history)
+    daily_expected_returns = calculate_expected_asset_returns(daily_returns)
+    daily_covariance = calculate_return_covariance(daily_returns)
+
+    expected_returns = annualize_expected_return(
+        daily_expected_returns, trading_days
+    )
+    covariance = annualize_covariance(daily_covariance, trading_days)
+
+    return expected_returns, covariance
 
 
 if __name__ == "__main__":

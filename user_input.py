@@ -146,3 +146,12 @@ def ask_run_constraint():
         answer = input(prompt).strip().lower()
 
     return answer == "y"
+
+
+def ask_risk_free_rate():
+    risk_free_rate = get_float("Enter a risk-free rate (eg. 0.02): ")
+    while risk_free_rate <= 0:
+        print("Risk-free rate must be positive. Please enter a valid risk-free rate.")
+        risk_free_rate = get_float("Enter a risk-free rate (eg. 0.02): ")
+
+    return risk_free_rate
